@@ -5,14 +5,19 @@ package fr.aquaform.client;
  * {@link #distance} est négative à l'intérieur. Unités : pixels de modèle, sol en y = 0.
  */
 public final class WaterShape {
-    private static final int MAX = 24;
+    private static final int MAX = 96;
     private final float[][] p = new float[MAX][7];   // centre, demi-tailles, arrondi
     private final boolean[] ellipsoid = new boolean[MAX];
+    private final float[] own = new float[MAX];       // largeur de fusion propre, 0 = globale
+    private final float[][] placed = new float[6][6]; // position et taille actuelles des membres
     private int count;
+    private final int[] active = new int[MAX];        // volumes proches de la zone calculée
+    private int activeCount;
 
     private float blend = 1f;     // largeur de fusion
     private float wobble;         // amplitude des ondulations
     private float ripple;         // vaguelettes concentriques de la flaque
+    private float flow, dirX, dirZ; // vagues qui parcourent la flaque en mouvement
     private float time;
     public final float[] min = new float[3], max = new float[3];
 
@@ -27,10 +32,10 @@ public final class WaterShape {
     /** progress va de 0 (humain) à 1 (flaque). */
     public void liquefy(float progress, float t) {
         begin(t);
-        float soft = smooth(progress / 0.30f);
+        float soft = lerp(0.6f, 1f, smooth(progress / 0.30f));
         for (int i = 0; i < 6; i++) {
             float m = clamp((progress - MELT_START[i]) / 0.46f);
-            part(i, m * m, smooth(m), soft, m);
+            part(i, m * m, smooth(m), soft, m, false);
         }
         // colonne d'eau qui relie la tête au sol : l'amas reste d'un seul tenant
         float headMove = clamp((progress - MELT_START[0]) / 0.46f);
@@ -40,27 +45,31 @@ public final class WaterShape {
         blend = lerp(0.5f, 3.2f, soft);
         wobble = 0.55f * soft;
         ripple = 0.3f * pool;
+        drips(progress, 30f, 0.08f, 0.55f, 16);
         bounds();
     }
 
     /** progress va de 0 (flaque) à 1 (humain). */
     public void reform(float progress, float t) {
         begin(t);
-        float sharp = smooth((progress - 0.52f) / 0.30f);   // la silhouette vague se précise
+        float settle = smooth((progress - 0.50f) / 0.30f);   // la silhouette se stabilise, sans devenir anguleuse
         for (int i = 0; i < 6; i++) {
             float r = clamp((progress - RISE_START[i]) / 0.30f);
             float rise = smooth(r);
             float m = 1f - rise;
-            part(i, m, m, 1f - sharp, r);
+            part(i, m, m, 1f - settle, r, true);
             // léger dépassement à l'arrivée, comme une gerbe
-            p[i][1] += sin(clamp((progress - RISE_START[i] - 0.30f) / 0.20f) * (float) Math.PI) * p[i][1] * 0.07f;
+            float over = sin(clamp((progress - RISE_START[i] - 0.30f) / 0.20f) * (float) Math.PI) * placed[i][1] * 0.07f;
+            p[count - 1][1] += over;
+            placed[i][1] += over;
         }
         float headRise = smooth((progress - RISE_START[0]) / 0.30f);
-        stem(lerp(1f, PARTS[0][1], headRise), smooth(progress / 0.12f) * (1f - sharp));
+        stem(lerp(1f, PARTS[0][1], headRise), smooth(progress / 0.12f) * (1f - 0.6f * settle));
         pool(1f - smooth((progress - 0.08f) / 0.46f), 0, 0);
-        blend = lerp(3.0f, 0.5f, sharp);
-        wobble = 0.75f * (1f - sharp);
+        blend = lerp(3.0f, 1.9f, settle);
+        wobble = lerp(0.75f, 0.40f, settle);
         ripple = 0.3f * (1f - smooth(progress / 0.3f));
+        drips(progress, 60f, 0.20f, 0.46f, 14);
         bounds();
     }
 
@@ -68,19 +77,27 @@ public final class WaterShape {
     public void puddle(float t, float vx, float vz) {
         begin(t);
         pool(1f, vx, vz);
+        float speed = (float) Math.sqrt(vx * vx + vz * vz);
+        float push = clamp(speed / 2.5f);
+        if (speed > 0.01f) {
+            dirX = vx / speed;
+            dirZ = vz / speed;
+        }
+        flow = 0.75f * push;
         blend = 3.2f;
-        ripple = 0.3f;
-        wobble = 0.2f;
+        ripple = 0.3f * (1f - push);
+        wobble = 0.2f + 0.15f * push;
         bounds();
     }
 
     private void begin(float t) {
         count = 0;
         time = t;
+        flow = 0f;
     }
 
     /** move : descente ; slide : glissement au sol ; soft : arrondi ; phase : étirement en cours de trajet. */
-    private void part(int i, float move, float slide, float soft, float phase) {
+    private void part(int i, float move, float slide, float soft, float phase, boolean organic) {
         float[] h = PARTS[i];
         float stretch = sin(clamp(phase) * (float) Math.PI);
         float gone = smooth((move - 0.65f) / 0.35f);         // absorbée par la flaque
@@ -92,8 +109,15 @@ public final class WaterShape {
         float z = lerp(h[2], LANDING[i][1], slide) + soft * 0.6f * cos(time * 0.40f + i * 1.7f) * (1f - slide);
         float y = lerp(h[1], 0.6f, move);
         hx *= shrink; hy *= shrink; hz *= shrink;
+        if (organic) {
+            // bras et jambes en fuseaux, légèrement écartés, pour ne pas copier les blocs de la skin
+            if (i >= 2) { hx *= 0.90f; hz *= 0.95f; x *= i < 4 ? 1.07f : 1.15f; }
+            if (i == 1) { hx *= 0.95f; hz *= 1.12f; }
+        }
         float small = Math.min(hx, Math.min(hy, hz));
-        add(false, x, y, z, hx, hy, hz, lerp(0.45f, small * 0.95f, soft));
+        add(false, x, y, z, hx, hy, hz, organic ? small * 0.98f : lerp(0.45f, small * 0.95f, soft));
+        float[] at = placed[i];
+        at[0] = x; at[1] = y; at[2] = z; at[3] = hx; at[4] = hy; at[5] = hz;
     }
 
     private void stem(float top, float strength) {
@@ -103,35 +127,88 @@ public final class WaterShape {
                 width, top * 0.5f + 1.5f, width * 0.85f, 0);
     }
 
-    /** L'amas d'eau au sol : un dôme central et des lobes qui ondulent autour. */
+    /** L'amas d'eau au sol. En mouvement il s'étire, roule vers l'avant et traîne une queue. */
     private void pool(float amount, float vx, float vz) {
         if (amount <= 0.02f) return;
         float g = (float) Math.sqrt(amount);
         float speed = (float) Math.sqrt(vx * vx + vz * vz);
-        float push = Math.min(speed, 3f);
+        float push = clamp(speed / 2.5f);
         float dx = speed > 0.01f ? vx / speed : 0f, dz = speed > 0.01f ? vz / speed : 0f;
         float breathe = 1f + 0.06f * sin(time * 0.17f);
-        add(true, dx * push * 0.8f, 0.8f, dz * push * 0.8f,
-                8.2f * g, (4.6f + 0.5f * push * sin(time * 0.7f)) * g * breathe, 8.2f * g, 0);
+        add(true, 0, 0.8f, 0, 8.2f * g * (1f - 0.18f * push), 4.6f * g * breathe, 8.2f * g * (1f - 0.18f * push), 0);
         for (int i = 0; i < 7; i++) {
             float a = i * 0.8976f + 0.25f * sin(time * 0.07f + i * 3f);
             float reach = (6.6f + 1.3f * sin(time * 0.13f + i * 2.3f)) * g;
             float x = cos(a) * reach, z = sin(a) * reach;
-            float behind = Math.max(0f, -(cos(a) * dx + sin(a) * dz));
-            float lag = push * (0.5f + 2.4f * behind * behind);   // la traîne s'étire
-            add(true, x - dx * lag, 0.5f, z - dz * lag,
-                    3.6f * g * (1f - 0.12f * behind * push / 3f), 2.3f * g, 3.6f * g * (1f - 0.12f * behind * push / 3f), 0);
+            float along = x * dx + z * dz;                       // étirement dans le sens du déplacement
+            x += dx * along * 0.30f * push - (x - dx * along) * 0.30f * push;
+            z += dz * along * 0.30f * push - (z - dz * along) * 0.30f * push;
+            float size = 3.6f * g * (1f - 0.15f * push);
+            add(true, x, 0.5f, z, size, 2.3f * g, size, 0);
+        }
+        if (push <= 0.02f) return;
+        // bourrelet avant qui monte puis s'écrase, comme une vague qui avance
+        float roll = (time * 0.085f) % 1f;
+        float front = (2.5f + 6.5f * roll) * g;
+        float high = (2.2f + 3.2f * sin(roll * (float) Math.PI)) * g * push;
+        add(true, dx * front, 1.0f, dz * front, 4.6f * g, high + 0.8f, 4.6f * g, 0);
+        // queue : des masses de plus en plus fines, reliées au corps
+        for (int i = 1; i <= 4; i++) {
+            float back = (5.0f + i * 2.9f) * push * g;
+            float sway = sin(time * 0.35f - i * 1.3f) * 0.45f * i * push;
+            float size = (4.6f - i * 0.75f) * g;
+            add(true, -dx * back - dz * sway, 0.5f, -dz * back + dx * sway, size, size * 0.62f, size, 0);
+        }
+    }
+
+    /** Gouttes en larme : elles gonflent sur le corps, s'étirent, tombent et rebondissent dans l'amas. */
+    private void drips(float progress, float duration, float from, float to, int number) {
+        for (int i = 0; i < number; i++) {
+            float birth = from + (to - from) * ((i * 0.618034f) % 1f);
+            float age = (progress - birth) * duration;
+            if (age < 0f) continue;
+            float[] at = placed[i % 4];                          // tête, torse et bras
+            float angle = i * 2.3999632f;
+            float size = 0.95f + 0.45f * ((i * 0.7548777f) % 1f);
+            float hang = 4f;
+            float fall = Math.max(0f, age - hang);
+            float swell = smooth(age / hang);
+            float out = 0.72f + 0.48f * swell + 0.015f * fall;
+            float x = at[0] + cos(angle) * at[3] * out;
+            float z = at[2] + sin(angle) * (at[5] * out + 0.6f * swell);
+            float y = at[1] - at[4] * 0.45f - 0.35f * Math.min(age, hang) - 0.11f * fall * fall;
+            if (y > 1.2f) {
+                float r = size * (0.45f + 0.55f * swell);
+                float tail = Math.min(2.0f, 0.3f * fall + 0.5f * swell);
+                add(true, x, y, z, r, r * 1.2f, r, 0, 1.3f);
+                add(true, x, y + tail, z, r * 0.68f, r * 0.68f + tail * 0.4f, r * 0.68f, 0, 1.2f);
+            } else {
+                // rebond : petit jet à l'endroit de l'impact
+                float since = fall - (float) Math.sqrt(Math.max(0f, at[1] - at[4] * 0.45f - 2.6f) / 0.11f);
+                float jet = since / 5f;
+                if (jet > 0f && jet < 1f) {
+                    float high = sin(jet * (float) Math.PI) * 3.5f;
+                    add(true, x, 1.5f + high * 0.5f, z, 1.1f, 1.0f + high * 0.6f, 1.1f, 0, 1.8f);
+                }
+            }
         }
     }
 
     private void add(boolean isEllipsoid, float x, float y, float z, float hx, float hy, float hz, float round) {
+        add(isEllipsoid, x, y, z, hx, hy, hz, round, 0f);
+    }
+
+    private void add(boolean isEllipsoid, float x, float y, float z, float hx, float hy, float hz, float round, float k) {
+        if (count >= MAX) return;
+        own[count] = k;
         float[] q = p[count];
         ellipsoid[count++] = isEllipsoid;
         q[0] = x; q[1] = y; q[2] = z; q[3] = hx; q[4] = hy; q[5] = hz; q[6] = round;
     }
 
     private void bounds() {
-        float margin = blend * 0.5f + wobble + ripple + 1.2f;
+        unfocus();
+        float margin = blend * 0.5f + wobble + ripple + flow + 1.2f;
         for (int a = 0; a < 3; a++) {
             min[a] = 1000f;
             max[a] = -1000f;
@@ -143,13 +220,30 @@ public final class WaterShape {
         min[1] = -0.8f;   // fond plat posé au sol
     }
 
+    /** Ne garde pour les calculs suivants que les volumes à moins de {@code reach} du point. */
+    void focus(float x, float y, float z, float reach) {
+        activeCount = 0;
+        for (int i = 0; i < count; i++) {
+            float[] q = p[i];
+            float away = Math.max(Math.abs(x - q[0]) - q[3], Math.max(Math.abs(y - q[1]) - q[4], Math.abs(z - q[2]) - q[5]));
+            if (away < reach + Math.max(own[i], blend)) active[activeCount++] = i;
+        }
+    }
+
+    void unfocus() {
+        for (int i = 0; i < count; i++) active[i] = i;
+        activeCount = count;
+    }
+
     public float distance(float x, float y, float z) {
         float d = 100f;
-        for (int i = 0; i < count; i++) {
+        for (int n = 0; n < activeCount; n++) {
+            int i = active[n];
             float[] q = p[i];
             float dx = x - q[0], dy = y - q[1], dz = z - q[2], e;
             float away = Math.max(Math.abs(dx) - q[3], Math.max(Math.abs(dy) - q[4], Math.abs(dz) - q[5]));
-            if (away > d + blend) continue;
+            float k = own[i] > 0f ? own[i] : blend;
+            if (away > d + k) continue;
             if (ellipsoid[i]) {
                 float ax = dx / q[3], ay = dy / q[4], az = dz / q[5];
                 float k0 = (float) Math.sqrt(ax * ax + ay * ay + az * az);
@@ -162,8 +256,8 @@ public final class WaterShape {
                 float ox = Math.max(ax, 0f), oy = Math.max(ay, 0f), oz = Math.max(az, 0f);
                 e = (float) Math.sqrt(ox * ox + oy * oy + oz * oz) + Math.min(Math.max(ax, Math.max(ay, az)), 0f) - r;
             }
-            float h = clamp(0.5f + 0.5f * (d - e) / blend);      // union lisse
-            d = lerp(d, e, h) - blend * h * (1f - h);
+            float h = clamp(0.5f + 0.5f * (d - e) / k);          // union lisse
+            d = lerp(d, e, h) - k * h * (1f - h);
         }
         if (wobble > 0f && d < 4f) {
             d += wobble * sin(x * 0.62f + time * 0.45f) * sin(y * 0.48f - time * 0.55f) * sin(z * 0.66f + time * 0.38f)
@@ -172,6 +266,10 @@ public final class WaterShape {
         if (ripple > 0f && d < 4f && y < 8f) {
             float radius = (float) Math.sqrt(x * x + z * z);
             d += ripple * sin(radius * 1.25f - time * 0.38f) * clamp(y / 2f);
+        }
+        if (flow > 0f && d < 4f) {
+            float along = x * dirX + z * dirZ, side = x * dirZ - z * dirX;
+            d += flow * sin(along * 0.85f - time * 0.85f + 0.6f * sin(side * 0.4f)) * clamp(y / 2f);
         }
         return Math.max(d, -y - 0.05f);
     }

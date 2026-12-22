@@ -14,7 +14,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-/** Dessine le joueur liquide : surface d'eau lisse, gouttes, et skin qui disparaît ou revient en fondu. */
+import java.util.Map;
+import java.util.WeakHashMap;
+
+/** Dessine le joueur liquide : surface d'eau lisse, et skin qui disparaît ou revient en fondu. */
 public final class LiquidRenderer {
     /** Un pixel de modèle, à l'échelle du joueur vanilla (0,9375). */
     private static final float PIXEL = 0.9375f / 16f;
@@ -35,7 +38,8 @@ public final class LiquidRenderer {
     private static final WaterShape shape = new WaterShape();
     private static final WaterMesh mesh = new WaterMesh();
     private static final float[] color = new float[6];
-    private static final float[] drop = new float[5];
+    /** Vitesse lissée par joueur : {vx, vz, dernier instant}. Donne de l'inertie au liquide. */
+    private static final Map<AbstractClientPlayer, float[]> motion = new WeakHashMap<>();
     private static int meshPlayer;
     private static long meshStep = -1;
     private static LiquidState.Phase meshPhase;
@@ -49,8 +53,15 @@ public final class LiquidRenderer {
         float yaw = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
 
         // vitesse et caméra exprimées dans le repère du corps
-        Vec3 move = new Vec3(player.getX() - player.xo, 0, player.getZ() - player.zo).yRot(yaw * Mth.DEG_TO_RAD);
-        float vx = (float) move.x * 16f, vz = (float) move.z * 16f;
+        Vec3 move;
+        float[] smooth = motion.computeIfAbsent(player, p -> new float[]{0f, 0f, time});
+        float follow = 1f - (float) Math.exp(-Math.max(0f, time - smooth[2]) * 0.28f);
+        Vec3 velocity = new Vec3(player.getX() - player.xo, 0, player.getZ() - player.zo);
+        smooth[0] += ((float) velocity.x * 16f - smooth[0]) * follow;
+        smooth[1] += ((float) velocity.z * 16f - smooth[1]) * follow;
+        smooth[2] = time;
+        move = new Vec3(smooth[0], 0, smooth[1]).yRot(yaw * Mth.DEG_TO_RAD);
+        float vx = (float) move.x, vz = (float) move.z;
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()
                 .subtract(player.getPosition(partialTick))
                 .yRot(yaw * Mth.DEG_TO_RAD)
@@ -92,14 +103,6 @@ public final class LiquidRenderer {
                     camera, time, wet, light);
         }
 
-        int mode = !changing ? 2 : reforming ? 1 : 0;
-        for (int n = 0; n < WaterStyle.DROPS; n++) {
-            if (!WaterStyle.drop(n, mode, progress, time, vx, vz, drop)) continue;
-            for (float[] k : WaterStyle.SPHERE) {
-                waterVertex(water, pose, drop[0] + k[0] * drop[3], drop[1] + k[1] * drop[3] * drop[4], drop[2] + k[2] * drop[3],
-                        k[0], k[1], k[2], camera, time, 1f, light);
-            }
-        }
         stack.popPose();
     }
 

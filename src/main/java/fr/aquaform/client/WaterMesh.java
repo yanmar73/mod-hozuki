@@ -27,8 +27,11 @@ public final class WaterMesh {
         // par blocs : ceux qui sont loin de la surface ne sont pas calculés point par point
         for (int bz = 0; bz < nz; bz += BLOCK) for (int by = 0; by < ny; by += BLOCK) for (int bx = 0; bx < nx; bx += BLOCK) {
             float mid = (BLOCK - 1) * 0.5f * CELL;
-            float centre = shape.distance(shape.min[0] + bx * CELL + mid, shape.min[1] + by * CELL + mid, shape.min[2] + bz * CELL + mid);
+            float cx = shape.min[0] + bx * CELL + mid, cy = shape.min[1] + by * CELL + mid, cz = shape.min[2] + bz * CELL + mid;
+            shape.unfocus();
+            float centre = shape.distance(cx, cy, cz);
             boolean far = Math.abs(centre) > BLOCK * CELL * 1.6f + 1.2f;
+            if (!far) shape.focus(cx, cy, cz, BLOCK * CELL * 1.5f + 1.5f);
             for (int z = bz; z < Math.min(nz, bz + BLOCK); z++) for (int y = by; y < Math.min(ny, by + BLOCK); y++) {
                 for (int x = bx; x < Math.min(nx, bx + BLOCK); x++) {
                     field[x + nx * (y + ny * z)] = far ? centre
@@ -36,6 +39,7 @@ public final class WaterMesh {
                 }
             }
         }
+        shape.unfocus();
         Arrays.fill(cellVertex, 0, total, -1);
         int[] step = {1, nx, nx * ny};
 

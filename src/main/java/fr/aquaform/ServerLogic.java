@@ -1,10 +1,8 @@
 package fr.aquaform;
 
 import net.minecraft.core.Holder;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -63,14 +61,10 @@ public final class ServerLogic {
         }
         player.setSprinting(false);
 
-        if (player.level() instanceof ServerLevel level && !state.isHuman()) {
+        if (!player.level().isClientSide && !state.isHuman()) {
             player.setAirSupply(player.getMaxAirSupply()); // l'eau ne se noie pas
-            boolean changing = state.phase() != LiquidState.Phase.LIQUID;
-            boolean moving = player.getKnownMovement().horizontalDistanceSqr() > 1.0E-4;
-            if (changing || (moving && player.tickCount % 3 == 0)) {
-                level.sendParticles(ParticleTypes.SPLASH, player.getX(), player.getY() + 0.15, player.getZ(),
-                        changing ? 6 : 3, 0.3, 0.05, 0.3, 0.02);
-            }
+            boolean moving = state.phase() == LiquidState.Phase.LIQUID
+                    && player.getKnownMovement().horizontalDistanceSqr() > 1.0E-4;
             if (moving && player.tickCount % 12 == 0) play(player, SoundEvents.PLAYER_SWIM, 1.4f);
         }
     }
