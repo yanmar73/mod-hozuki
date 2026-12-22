@@ -68,6 +68,7 @@ public final class ServerLogic {
         player.displayClientMessage(Component.translatable(state.semi() ? "aquaform.semi_on" : "aquaform.semi_off"), true);
         play(player, state.semi() ? SoundEvents.BUCKET_EMPTY : SoundEvents.BUCKET_FILL, 1.5f);
         applyModifiers(player);
+        player.refreshDimensions();
         sync(player);
     }
 
@@ -117,12 +118,19 @@ public final class ServerLogic {
         return new Vec3(local.x / pixel, local.y / player.getBbHeight() * 32, local.z / pixel);
     }
 
-    /** Atterrissage d'un joueur semi-liquide : plantes des pieds, puis jambes au-delà de 5 blocs. */
+    /** Atterrissage : rien sous 15 blocs, les pieds jusqu'à 30, au-delà les jambes éclatent. */
     private static void land(Player player, float distance) {
-        if (!(player instanceof ServerPlayer serverPlayer) || distance < 1.5f) return;
-        if (!player.getData(AquaForm.STATE).isSemi()) return;
-        float power = distance <= 5f ? 0f : Math.min(1f, 0.05f + (distance - 5f) / 18f);
-        splash(serverPlayer, true, 0, 0, 0, power);
+        if (!(player instanceof ServerPlayer serverPlayer) || distance <= 15f) return;
+        LiquidState state = player.getData(AquaForm.STATE);
+        if (!state.isSemi()) return;
+        if (distance > 30f) {
+            state.startCollapse();
+            applyModifiers(player);
+            player.refreshDimensions();
+            splash(serverPlayer, true, 0, 0, 0, LiquidState.BURST_POWER);
+        } else {
+            splash(serverPlayer, true, 0, 0, 0, (distance - 15f) / 15f);
+        }
     }
 
     static void flyableFall(PlayerFlyableFallEvent event) {
@@ -145,13 +153,19 @@ public final class ServerLogic {
     static void playerTick(PlayerTickEvent.Post event) {
         Player player = event.getEntity();
         LiquidState state = player.getData(AquaForm.STATE);
+        if (state.collapsing()) {
+            boolean over = state.tickCollapse();
+            if (over || state.collapse() == LiquidState.LEGS_BACK) applyModifiers(player);
+            player.refreshDimensions();
+        }
         if (state.isHuman()) return;
 
+        boolean changing = state.phase() != LiquidState.Phase.LIQUID;
         if (state.tick()) {
             applyModifiers(player);
-            player.refreshDimensions();
             if (player instanceof ServerPlayer serverPlayer) sync(serverPlayer);
         }
+        if (changing) player.refreshDimensions(); // la vue suit la taille
         player.setSprinting(false);
 
         if (!player.level().isClientSide && !state.isHuman()) {
@@ -167,8 +181,10 @@ public final class ServerLogic {
         LiquidState.Phase phase = player.getData(AquaForm.STATE).phase();
         boolean human = phase == LiquidState.Phase.HUMAN;
         boolean puddle = phase == LiquidState.Phase.LIQUID;
-        set(player, Attributes.MOVEMENT_SPEED, human ? 0 : puddle ? -0.2 : -1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
-        set(player, Attributes.JUMP_STRENGTH, human ? 0 : -1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        boolean legsGone = player.getData(AquaForm.STATE).legsGone();
+        set(player, Attributes.MOVEMENT_SPEED, human ? (legsGone ? -0.7 : 0) : puddle ? -0.2 : -1,
+                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        set(player, Attributes.JUMP_STRENGTH, human && !legsGone ? 0 : -1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
         set(player, Attributes.STEP_HEIGHT, puddle ? 0.45 : 0, AttributeModifier.Operation.ADD_VALUE);
         boolean semi = player.getData(AquaForm.STATE).isSemi();
         set(player, NeoForgeMod.SWIM_SPEED, semi ? 0.8 : 0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
@@ -182,10 +198,11 @@ public final class ServerLogic {
     }
 
     static void size(EntityEvent.Size event) {
-        if (event.getEntity() instanceof Player player && player.hasData(AquaForm.STATE)
-                && !player.getData(AquaForm.STATE).isHuman()) {
-            event.setNewSize(EntityDimensions.scalable(0.8f, 0.35f).withEyeHeight(0.3f));
-        }
+        if (!(event.getEntity() instanceof Player player) || !player.hasData(AquaForm.STATE)) return;
+        LiquidState state = player.getData(AquaForm.STATE);
+        if (state.isHuman() && !state.collapsing()) return;
+        float height = state.height();
+        event.setNewSize(EntityDimensions.scalable(height < 0.6f ? 0.8f : 0.6f, height).withEyeHeight(height * 0.9f));
     }
 
     static void fall(LivingFallEvent event) {

@@ -4,8 +4,8 @@ Touche **R** (modifiable dans les contrôles) : se liquéfier, puis reprendre fo
 
 Touche **G** : activer ou couper la semi-liquéfaction. Le corps reste humain, mais :
 - un coup ou un projectile liquéfie la zone touchée, qui se reconstitue (30 % de dégâts en moins) ;
-- une chute liquéfie la plante des pieds, ou les jambes au-delà de 5 blocs ;
-- dans l'eau, les parties immergées se liquéfient et on nage 80 % plus vite.
+- après une chute de plus de 15 blocs les pieds se liquéfient ; au-delà de 30, les jambes éclatent en flaque puis se reforment ;
+- dans l'eau, les parties immergées deviennent une masse d'eau informe et on nage 80 % plus vite.
 Passez en troisième personne (F5) pour voir les effets sur votre personnage.
 
 ## Compiler

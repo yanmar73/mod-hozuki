@@ -26,7 +26,6 @@ public final class WaterShape implements Volume {
             {0, 28, 0, 4, 4, 4}, {0, 18, 0, 4, 6, 2}, {-6, 18, 0, 2, 6, 2},
             {6, 18, 0, 2, 6, 2}, {-2, 6, 0, 2, 6, 2}, {2, 6, 0, 2, 6, 2}};
     private static final float[] MELT_START = {0.32f, 0.26f, 0.24f, 0.27f, 0.16f, 0.19f};
-    private static final float[] RISE_START = {0.26f, 0.13f, 0.24f, 0.27f, 0.01f, 0.04f};
     private static final float[][] LANDING = {{0, 0}, {1, -1}, {-5, 2}, {5, 1}, {-3, -4}, {3, 4}};
 
     /** progress va de 0 (humain) à 1 (flaque). */
@@ -49,27 +48,102 @@ public final class WaterShape implements Volume {
         bounds();
     }
 
-    /** progress va de 0 (flaque) à 1 (humain). */
+    /** progress va de 0 (flaque) à 1 (humain) : le corps s'assemble jambes, torse, bras puis tête. */
     public void reform(float progress, float t) {
         begin(t);
-        float settle = smooth((progress - 0.50f) / 0.30f);   // la silhouette se stabilise, sans devenir anguleuse
-        for (int i = 0; i < 6; i++) {
-            float r = clamp((progress - RISE_START[i]) / 0.30f);
-            float rise = smooth(r);
-            float m = 1f - rise;
-            part(i, m, m, 1f - settle, r, true);
-            // léger dépassement à l'arrivée, comme une gerbe
-            float over = sin(clamp((progress - RISE_START[i] - 0.30f) / 0.20f) * (float) Math.PI) * placed[i][1] * 0.07f;
-            p[count - 1][1] += over;
-            placed[i][1] += over;
-        }
-        float headRise = smooth((progress - RISE_START[0]) / 0.30f);
-        stem(lerp(1f, PARTS[0][1], headRise), smooth(progress / 0.12f) * (1f - 0.6f * settle));
-        pool(1f - smooth((progress - 0.08f) / 0.46f), 0, 0);
-        blend = lerp(3.0f, 1.9f, settle);
-        wobble = lerp(0.75f, 0.40f, settle);
+        for (float[] at : placed) java.util.Arrays.fill(at, 0f);
+        for (int i = 0; i < 6; i++) assemble(i, progress);
+        pool(1f - smooth((progress - 0.05f) / 0.80f), 0, 0);
+        blend = 1.8f;
+        wobble = 0.45f;
         ripple = 0.3f * (1f - smooth(progress / 0.3f));
-        drips(progress, 60f, 0.20f, 0.46f, 14);
+        drips(progress, 60f, 0.30f, 0.75f, 10);
+        bounds();
+    }
+
+    private static final float[] RISE_START = {0.78f, 0.30f, 0.56f, 0.58f, 0.02f, 0.05f};
+    private static final float[] RISE_LENGTH = {0.10f, 0.20f, 0.17f, 0.17f, 0.22f, 0.22f};
+
+    /** Un membre qui pousse : les jambes depuis la flaque, le torse sur les hanches, bras et tête depuis le torse. */
+    private void assemble(int i, float progress) {
+        float r = smooth((progress - RISE_START[i]) / RISE_LENGTH[i]);
+        float done = WaterStyle.SKIN_START[i] + WaterStyle.SKIN_LENGTH[i] * 1.1f;
+        if (r <= 0.02f || progress >= done) return;
+        float[] h = PARTS[i];
+        float x = h[0], y, z = 0f, hx, hy, hz;
+        if (i >= 4) {                       // jambes
+            hy = 6f * r + 0.6f;
+            y = 6f * r;
+            hx = lerp(3.0f, 1.95f, r);
+            hz = lerp(3.0f, 2.1f, r);
+        } else if (i == 1) {                // torse
+            hy = 6f * r + 0.8f;
+            y = 11.6f + 6.2f * r;
+            hx = lerp(3.0f, 3.9f, r);
+            hz = 2.2f;
+        } else if (i >= 2) {                // bras, depuis les épaules
+            hy = 1.4f + 4.6f * r;
+            y = 24f - hy;
+            x = h[0] * lerp(0.55f, 1f, r);
+            hx = hz = 1.9f;
+        } else {                            // tête
+            y = lerp(23.5f, 28f, r);
+            hx = hy = hz = lerp(1.6f, 3.9f, r);
+        }
+        add(false, x, y, z, hx, hy, hz, Math.min(hx, Math.min(hy, hz)) * 0.9f);
+        float[] at = placed[i];
+        at[0] = x; at[1] = y; at[2] = z; at[3] = hx; at[4] = hy; at[5] = hz;
+    }
+
+    /** Jambes éclatées : une flaque sous le buste, d'où elles remontent petit à petit. */
+    public void collapse(float age, float t) {
+        begin(t);
+        float amount = smooth(age / 5f) * (1f - smooth((age - 50f) / 36f));
+        pool(0.8f * amount, 0, 0);
+        float boom = (1f - smooth(age / 12f));
+        if (boom > 0.05f) add(true, 0, 4f, 0, 8f * boom, 6f * boom, 7f * boom, 0);
+        float rise = smooth((age - 36f) / 36f);
+        if (rise > 0.02f) {
+            float top = 12f * rise;
+            for (int side = -1; side <= 1; side += 2) {
+                float spread = lerp(3.2f, 2f, rise);
+                add(true, side * spread, top * 0.5f, 0.4f * sin(time * 0.3f + side),
+                        lerp(3.2f, 2.3f, rise), top * 0.5f + 1.4f, lerp(3.2f, 2.4f, rise), 0);
+            }
+        }
+        blend = 2.6f;
+        wobble = 0.6f;
+        ripple = 0.3f;
+        bounds();
+    }
+
+    /** Dans l'eau : une masse informe qui remplace le corps jusqu'à la hauteur {@code line}. */
+    public void mass(float line, float t) {
+        begin(t);
+        float h = Math.min(line, 29f);
+        float grow = smooth(h / 8f);
+        add(true, sin(time * 0.11f), h * 0.55f, 0.8f * cos(time * 0.09f),
+                4.4f * grow, h * 0.36f + 1.5f, 3.4f * grow, 0);
+        for (int i = 0; i < 9; i++) {
+            float level = 0.08f + 0.86f * ((i * 0.618034f) % 1f);
+            float a = i * 2.3999632f + time * (0.035f + 0.004f * i);
+            float reach = (2.4f + 1.8f * sin(time * 0.13f + i * 1.9f)) * grow;
+            float size = (1.9f + 1.3f * ((i * 0.7548777f) % 1f)) * grow;
+            add(true, cos(a) * reach, h * level + 1.3f * sin(time * 0.17f + i), sin(a) * reach * 0.8f,
+                    size, size * 1.35f, size, 0);
+        }
+        // traînées qui se perdent dans l'eau
+        for (int i = 0; i < 5; i++) {
+            float drift = (time * 0.035f + i * 0.2f) % 1f;
+            float a = i * 1.9f + time * 0.05f;
+            float size = 1.9f * (1f - drift) * grow;
+            if (size < 0.4f) continue;
+            add(true, cos(a) * (3f + 5f * drift), 1f + h * 0.3f * (1f - drift), sin(a) * (2f + 4f * drift) - 3f * drift,
+                    size, size * 1.6f, size, 0, 1.5f);
+        }
+        blend = 3.4f;
+        wobble = 1.0f;
+        ripple = 0f;
         bounds();
     }
 
@@ -195,6 +269,7 @@ public final class WaterShape implements Volume {
             float age = (progress - birth) * duration;
             if (age < 0f) continue;
             float[] at = placed[i % 4];                          // tête, torse et bras
+            if (at[4] == 0f) continue;                           // membre pas encore formé
             float angle = i * 2.3999632f;
             float size = 0.95f + 0.45f * ((i * 0.7548777f) % 1f);
             float hang = 4f;

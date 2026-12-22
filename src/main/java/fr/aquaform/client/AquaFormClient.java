@@ -4,13 +4,13 @@ import com.mojang.blaze3d.platform.InputConstants;
 import fr.aquaform.AquaForm;
 import fr.aquaform.LiquidState;
 import fr.aquaform.Network;
-import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.resources.PlayerSkin;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -31,9 +31,6 @@ public final class AquaFormClient {
     private static final KeyMapping SEMI = new KeyMapping("key.aquaform.semi",
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, "key.categories.aquaform");
 
-    /** Vue à restaurer après la transformation. */
-    private CameraType previousCamera;
-
     public AquaFormClient(IEventBus modBus) {
         modBus.addListener((RegisterKeyMappingsEvent event) -> {
             event.register(TOGGLE);
@@ -42,7 +39,7 @@ public final class AquaFormClient {
         modBus.addListener(this::addLayers);
         NeoForge.EVENT_BUS.addListener(this::renderedPlayer);
         NeoForge.EVENT_BUS.addListener(this::clientTick);
-        NeoForge.EVENT_BUS.addListener(this::renderPlayer);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::renderPlayer);
         NeoForge.EVENT_BUS.addListener(this::renderHand);
         NeoForge.EVENT_BUS.addListener(this::interaction);
     }
@@ -60,27 +57,13 @@ public final class AquaFormClient {
         while (SEMI.consumeClick()) {
             if (mc.player != null && mc.screen == null) PacketDistributor.sendToServer(Network.ToggleSemi.INSTANCE);
         }
-        if (mc.player == null) {
-            previousCamera = null;
-            return;
-        }
-        // en vue subjective on ne verrait rien : on passe en troisième personne le temps de la forme liquide
-        if (!localIsHuman()) {
-            if (previousCamera == null) {
-                previousCamera = mc.options.getCameraType();
-                if (previousCamera.isFirstPerson()) mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
-            }
-        } else if (previousCamera != null) {
-            mc.options.setCameraType(previousCamera);
-            previousCamera = null;
-        }
     }
 
     private void renderPlayer(RenderPlayerEvent.Pre event) {
         if (!(event.getEntity() instanceof AbstractClientPlayer player)) return;
         LiquidState state = player.getData(AquaForm.STATE);
         if (state.isHuman()) {
-            SemiLayer.before(player, event.getRenderer().getModel(), event.getPartialTick());
+            SemiLayer.before(player, event.getRenderer().getModel(), event.getPoseStack(), event.getPartialTick());
             return;
         }
         event.setCanceled(true);
@@ -91,7 +74,7 @@ public final class AquaFormClient {
     }
 
     private void renderedPlayer(RenderPlayerEvent.Post event) {
-        SemiLayer.show(event.getRenderer().getModel());
+        SemiLayer.after(event.getRenderer().getModel(), event.getPoseStack());
     }
 
     private void addLayers(EntityRenderersEvent.AddLayers event) {

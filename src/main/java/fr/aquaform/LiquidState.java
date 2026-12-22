@@ -15,6 +15,13 @@ public final class LiquidState {
 
     private static final int MAX_HITS = 4;
 
+    /** Au-delà de cette chute, les jambes éclatent en flaque. */
+    public static final float BURST_POWER = 2f;
+    public static final int COLLAPSE_TICKS = 90;
+    /** Âge de l'effondrement à partir duquel on peut de nouveau marcher normalement. */
+    public static final int LEGS_BACK = 64;
+
+    private int collapse = -1;
     private Phase phase = Phase.HUMAN;
     private int ticks;
     private boolean semi;
@@ -23,7 +30,10 @@ public final class LiquidState {
     public boolean semi() { return semi; }
     public void setSemi(boolean value) {
         semi = value;
-        if (!value) hits.clear();
+        if (!value) {
+            hits.clear();
+            collapse = -1;
+        }
     }
     /** Vrai quand les règles de la semi-liquéfaction s'appliquent. */
     public boolean isSemi() { return semi && phase == Phase.HUMAN; }
@@ -40,6 +50,44 @@ public final class LiquidState {
     public void set(Phase newPhase, int newTicks) {
         phase = newPhase;
         ticks = newTicks;
+        if (newPhase != Phase.HUMAN) collapse = -1;
+    }
+
+    public boolean collapsing() { return collapse >= 0; }
+    public int collapse() { return collapse; }
+    public boolean legsGone() { return collapse >= 0 && collapse < LEGS_BACK; }
+    public void startCollapse() { collapse = 0; }
+
+    /** @return vrai quand l'effondrement se termine. */
+    public boolean tickCollapse() {
+        if (collapse < 0 || ++collapse < COLLAPSE_TICKS) return false;
+        collapse = -1;
+        return true;
+    }
+
+    /** Descente du buste (en pixels de modèle) quand les jambes ont éclaté. */
+    public static float sink(float age) {
+        return 10f * smooth(age / 4f) * (1f - smooth((age - 36f) / 36f));
+    }
+
+    /** Hauteur du corps en blocs : la vue et la boîte de collision la suivent. */
+    public float height() {
+        return switch (phase) {
+            case HUMAN -> collapsing() ? 1.8f - sink(collapse) * 0.9375f / 16f : 1.8f;
+            case LIQUEFYING -> 1.8f - 1.45f * smooth((ticks / (float) LIQUEFY_TICKS - 0.1f) / 0.75f);
+            case LIQUID -> 0.35f;
+            case REFORMING -> {
+                float p = ticks / (float) REFORM_TICKS;
+                // jambes, puis torse, puis tête
+                yield 0.35f + 0.45f * smooth((p - 0.04f) / 0.22f) + 0.55f * smooth((p - 0.30f) / 0.22f)
+                        + 0.45f * smooth((p - 0.78f) / 0.12f);
+            }
+        };
+    }
+
+    private static float smooth(float f) {
+        float t = Math.max(0f, Math.min(1f, f));
+        return t * t * (3f - 2f * t);
     }
 
     /** @return vrai si la phase vient de changer. */

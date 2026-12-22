@@ -22,14 +22,6 @@ public final class LiquidRenderer {
     /** Un pixel de modèle, à l'échelle du joueur vanilla (0,9375). */
     private static final float PIXEL = 0.9375f / 16f;
 
-    private static final float[][][] CORNERS = {
-            {{-1, -1, -1}, {1, -1, -1}, {1, -1, 1}, {-1, -1, 1}},  // dessous
-            {{-1, 1, -1}, {-1, 1, 1}, {1, 1, 1}, {1, 1, -1}},      // dessus
-            {{-1, -1, -1}, {-1, 1, -1}, {1, 1, -1}, {1, -1, -1}},  // arrière
-            {{-1, -1, 1}, {1, -1, 1}, {1, 1, 1}, {-1, 1, 1}},      // avant
-            {{-1, -1, -1}, {-1, -1, 1}, {-1, 1, 1}, {-1, 1, -1}},  // droite
-            {{1, -1, -1}, {1, 1, -1}, {1, 1, 1}, {1, -1, 1}}       // gauche
-    };
     private static final int[][] NORMALS = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
 
     private static final ResourceLocation WATER =
@@ -77,8 +69,9 @@ public final class LiquidRenderer {
         PoseStack.Pose pose = stack.last();
 
         // Passe 1 : la skin, visible au début de la liquéfaction et à la fin de la reformation
-        if (changing && (reforming ? progress > 0.6f : progress < 0.25f)) {
-            skin(buffers.getBuffer(RenderType.entityTranslucentCull(skin.texture())), pose, model, progress, reforming, light);
+        if (changing && (reforming ? progress > 0.22f : progress < 0.25f)) {
+            skin(buffers.getBuffer(RenderType.entityTranslucent(skin.texture())), pose, model, progress, reforming,
+                    skin.model() == PlayerSkin.Model.SLIM, light);
         }
 
         // Passe 2 : l'eau
@@ -98,7 +91,8 @@ public final class LiquidRenderer {
         for (int q = 0; q < mesh.quadCount * 4; q++) {
             int i = mesh.quads[q] * 3;
             float x = mesh.position[i], y = mesh.position[i + 1], z = mesh.position[i + 2];
-            float wet = changing ? 1f - WaterStyle.skin(x, y, z, progress, reforming) : 1f;
+            float wet = !changing ? 1f : reforming ? WaterStyle.reformWater(x, y, z, progress)
+                    : 1f - WaterStyle.skin(x, y, z, progress, false);
             waterVertex(water, pose, x, y, z, mesh.normal[i], mesh.normal[i + 1], mesh.normal[i + 2],
                     camera, time, wet, light);
         }
@@ -121,24 +115,28 @@ public final class LiquidRenderer {
 
     /** Les faces extérieures du joueur, avec une opacité qui varie en douceur d'un sommet à l'autre. */
     private static void skin(VertexConsumer buffer, PoseStack.Pose pose, VoxelModel model,
-                             float progress, boolean reforming, int light) {
+                             float progress, boolean reforming, boolean slim, int light) {
         for (VoxelModel.Voxel v : model.voxels) {
             for (int f = 0; f < 6; f++) {
                 if (!v.outer[f]) continue;
-                skinFace(buffer, pose, v, f, 1f, v.u[f], v.v[f], progress, reforming, light);
-                skinFace(buffer, pose, v, f, 1.12f, v.ou[f], v.ov[f], progress, reforming, light);
+                skinFace(buffer, pose, v, f, 0f, slim, v.u[f], v.v[f], progress, reforming, light);
+                skinFace(buffer, pose, v, f, SkinQuads.inflate(v.part), slim, v.ou[f], v.ov[f], progress, reforming, light);
             }
         }
     }
 
-    private static void skinFace(VertexConsumer buffer, PoseStack.Pose pose, VoxelModel.Voxel voxel, int face, float size,
-                                 int px, int py, float progress, boolean reforming, int light) {
+    private static final float[] point = new float[3];
+
+    private static void skinFace(VertexConsumer buffer, PoseStack.Pose pose, VoxelModel.Voxel voxel, int face,
+                                 float inflate, boolean slim, int px, int py, float progress, boolean reforming,
+                                 int light) {
         float u = (px + 0.5f) / 64f, v = (py + 0.5f) / 64f;
         int[] n = NORMALS[face];
-        for (float[] k : CORNERS[face]) {
-            float x = voxel.x + k[0] * size * 0.5f, y = voxel.y + k[1] * size * 0.5f, z = voxel.z + k[2] * size * 0.5f;
-            float alpha = WaterStyle.skin(x, y, z, progress, reforming);
-            buffer.addVertex(pose, x, y, z)
+        for (int c = 0; c < 4; c++) {
+            SkinQuads.corner(voxel, face, c, inflate, slim, point);
+            float alpha = reforming ? WaterStyle.reformSkin(voxel.part, point[1], progress)
+                    : WaterStyle.skin(point[0], point[1], point[2], progress, false);
+            buffer.addVertex(pose, point[0], point[1], point[2])
                     .setColor(255, 255, 255, (int) (255 * alpha))
                     .setUv(u, v)
                     .setOverlay(OverlayTexture.NO_OVERLAY)

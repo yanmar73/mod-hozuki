@@ -20,7 +20,14 @@ public final class SemiEffects {
         time = now;
     }
 
+    public float line() { return line; }
+
+    private static boolean burst(LiquidState.Hit hit) {
+        return hit.landing() && hit.power() >= LiquidState.BURST_POWER;
+    }
+
     public static float duration(LiquidState.Hit hit) {
+        if (burst(hit)) return 44f;
         return hit.landing() ? 20f + 24f * hit.power() : 22f + 14f * hit.power();
     }
 
@@ -33,20 +40,20 @@ public final class SemiEffects {
 
     /** Hauteur de jambes liquéfiée par un atterrissage. */
     static float legHeight(float power) {
-        return power <= 0f ? 1.8f : 4f + 9f * power;
+        return 1.5f + 2.8f * power; // de la plante au pied entier
     }
 
     static float radius(float power) {
         return 3.6f + 2.6f * power;
     }
 
-    /** Distance signée à la zone liquéfiée : négative si le point est devenu de l'eau. */
+    /** Distance signée à la zone touchée : négative si le point est devenu de l'eau. */
     public float region(float x, float y, float z) {
-        float wave = 0.45f * (float) (Math.sin(x * 0.9f + time * 0.22f) + Math.sin(z * 1.1f - time * 0.17f));
-        float d = line > 0f ? y - line - wave : 100f;
+        float wave = wave(x, z);
+        float d = 100f;
         for (LiquidState.Hit hit : hits) {
             float s = strength(hit);
-            if (s <= 0.02f) continue;
+            if (s <= 0.02f || burst(hit)) continue;
             if (hit.landing()) {
                 d = Math.min(d, y - legHeight(hit.power()) * s - wave * 0.6f);
             } else {
@@ -58,8 +65,19 @@ public final class SemiEffects {
         return d;
     }
 
-    /** Opacité de l'eau en ce point ; la skin prend le complément. */
+    private float wave(float x, float z) {
+        return 0.45f * (float) (Math.sin(x * 0.9f + time * 0.22f) + Math.sin(z * 1.1f - time * 0.17f));
+    }
+
+    /** Disparition de la skin en ce point, par un impact ou par l'immersion. */
     public float wet(float x, float y, float z) {
+        float d = region(x, y, z);
+        if (line > 0f) d = Math.min(d, y - line - wave(x, z));
+        return WaterShape.smooth(0.5f - d / 1.2f);
+    }
+
+    /** Opacité de l'eau d'un impact. */
+    float hitWet(float x, float y, float z) {
         return WaterShape.smooth(0.5f - region(x, y, z) / 1.2f);
     }
 
@@ -88,7 +106,7 @@ public final class SemiEffects {
             float age = time - hit.start(), total = duration(hit);
             if (age < 0f || age >= total) continue;
             if (!hit.landing() && age < 9f) crown(shape, hit, age);
-            int number = hit.landing() ? 7 + (int) (13 * hit.power()) : 9 + (int) (9 * hit.power());
+            int number = burst(hit) ? 34 : hit.landing() ? 7 + (int) (8 * hit.power()) : 9 + (int) (9 * hit.power());
             for (int i = 0; i < number; i++) {
                 float seed = (i * 0.618034f + hit.start() * 0.137f) % 1f;
                 float other = (i * 0.7548777f) % 1f;
@@ -152,7 +170,7 @@ public final class SemiEffects {
 
     private static void landingDrop(WaterShape shape, LiquidState.Hit hit, float age, float total,
                                     float angle, float seed, float other) {
-        float power = hit.power();
+        float power = Math.min(hit.power(), 1.5f);
         float speed = (0.3f + 0.55f * seed) * (0.6f + 0.9f * power);
         float start = 2.5f;
         float reach = start + speed * Math.min(age, 14f);

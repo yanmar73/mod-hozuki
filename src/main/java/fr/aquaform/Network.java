@@ -79,6 +79,11 @@ public final class Network {
         registrar.playToClient(Splash.TYPE, Splash.CODEC, (payload, context) -> context.enqueueWork(() -> {
             Entity entity = context.player().level().getEntity(payload.entityId());
             if (entity instanceof Player player) {
+                if (payload.landing() && payload.power() >= LiquidState.BURST_POWER) {
+                    player.getData(AquaForm.STATE).startCollapse();
+                    ServerLogic.applyModifiers(player);
+                    player.refreshDimensions();
+                }
                 player.getData(AquaForm.STATE).addHit(new LiquidState.Hit(payload.landing(),
                         payload.x(), payload.y(), payload.z(), payload.power(), player.tickCount));
             }
