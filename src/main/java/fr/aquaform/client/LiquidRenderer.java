@@ -69,7 +69,7 @@ public final class LiquidRenderer {
         PoseStack.Pose pose = stack.last();
 
         // Passe 1 : la skin, visible au début de la liquéfaction et à la fin de la reformation
-        if (changing && (reforming ? progress > 0.22f : progress < 0.25f)) {
+        if (changing && (reforming ? progress > 0.4f : progress < 0.25f)) {
             skin(buffers.getBuffer(RenderType.entityTranslucent(skin.texture())), pose, model, progress, reforming,
                     skin.model() == PlayerSkin.Model.SLIM, light);
         }
@@ -132,10 +132,19 @@ public final class LiquidRenderer {
                                  int light) {
         float u = (px + 0.5f) / 64f, v = (py + 0.5f) / 64f;
         int[] n = NORMALS[face];
+        // un pixel pas encore revenu n'est pas dessiné, sinon il masquerait l'eau derrière lui
+        float x = 0f, y = 0f, z = 0f;
         for (int c = 0; c < 4; c++) {
             SkinQuads.corner(voxel, face, c, inflate, slim, point);
-            float alpha = reforming ? WaterStyle.reformSkin(voxel.part, point[1], progress)
-                    : WaterStyle.skin(point[0], point[1], point[2], progress, false);
+            x += point[0] / 4f;
+            y += point[1] / 4f;
+            z += point[2] / 4f;
+        }
+        float alpha = reforming ? WaterStyle.reformSkin(voxel.part, y, progress)
+                : WaterStyle.skin(x, y, z, progress, false);
+        if (alpha < 0.5f) return;
+        for (int c = 0; c < 4; c++) {
+            SkinQuads.corner(voxel, face, c, inflate, slim, point);
             buffer.addVertex(pose, point[0], point[1], point[2])
                     .setColor(255, 255, 255, (int) (255 * alpha))
                     .setUv(u, v)

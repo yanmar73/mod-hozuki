@@ -178,7 +178,7 @@ public final class SemiLayer extends RenderLayer<AbstractClientPlayer, PlayerMod
             boolean outer = player.isModelPartShown(shown[i]);
             for (VoxelModel.Voxel v : voxels.voxels) {
                 if (v.part != i) continue;
-                float back = burst ? WaterShape.smooth((collapseAge - 70f - v.y * 0.9f) / 8f) : 1f;
+                float back = burst ? WaterShape.smooth((collapseAge - 32f - v.y * 0.6f) / 4f) : 1f;
                 for (int f = 0; f < 6; f++) {
                     if (!v.outer[f]) continue;
                     skinFace(dry, stack.last(), v, f, 0f, slim, v.u[f], v.v[f], body.effects, back, light, overlay);
@@ -227,7 +227,7 @@ public final class SemiLayer extends RenderLayer<AbstractClientPlayer, PlayerMod
             float alpha = color[3] * switch (kind) {
                 case 0 -> Math.max(0.35f, effects.hitWet(x, y, z));
                 case 2 -> 0.68f;                                        // se fond dans l'eau
-                case 3 -> 1f - WaterShape.smooth((time - 72f - y * 0.9f) / 10f);
+                case 3 -> 1f - WaterShape.smooth((time - 33f - y * 0.6f) / 5f);
                 default -> 1f;
             };
             water.addVertex(pose, x, y, z)
@@ -246,9 +246,18 @@ public final class SemiLayer extends RenderLayer<AbstractClientPlayer, PlayerMod
                                  int light, int overlay) {
         float u = (px + 0.5f) / 64f, v = (py + 0.5f) / 64f;
         int[] n = NORMALS[face];
+        // La transparence par sommet masque quand même ce qui est derrière : un pixel liquéfié n'est pas dessiné.
+        float x = 0f, y = 0f, z = 0f;
         for (int c = 0; c < 4; c++) {
             SkinQuads.corner(voxel, face, c, inflate, slim, point);
-            float alpha = back * (1f - effects.wet(point[0], point[1], point[2]));
+            x += point[0] / 4f;
+            y += point[1] / 4f;
+            z += point[2] / 4f;
+        }
+        float alpha = back * (1f - effects.wet(x, y, z));
+        if (alpha < 0.5f) return;
+        for (int c = 0; c < 4; c++) {
+            SkinQuads.corner(voxel, face, c, inflate, slim, point);
             buffer.addVertex(pose, point[0], point[1], point[2])
                     .setColor(255, 255, 255, (int) (255 * alpha))
                     .setUv(u, v)

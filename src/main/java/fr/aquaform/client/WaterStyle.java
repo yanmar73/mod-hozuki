@@ -27,8 +27,8 @@ public final class WaterStyle {
     }
 
     /** Pendant la reformation : jambes, torse, bras puis tête. Début et durée du retour de la texture. */
-    static final float[] SKIN_START = {0.88f, 0.50f, 0.73f, 0.75f, 0.23f, 0.25f};
-    static final float[] SKIN_LENGTH = {0.06f, 0.13f, 0.10f, 0.10f, 0.13f, 0.13f};
+    static final float[] SKIN_START = {0.81f, 0.56f, 0.69f, 0.69f, 0.44f, 0.45f};
+    static final float[] SKIN_LENGTH = {0.09f, 0.11f, 0.10f, 0.10f, 0.10f, 0.10f};
 
     /** Opacité de la skin d'un membre pendant la reformation, de bas en haut. */
     public static float reformSkin(int part, float y, float progress) {
@@ -40,12 +40,12 @@ public final class WaterStyle {
 
     /** Opacité qui reste à l'eau en un point pendant la reformation. */
     public static float reformWater(float x, float y, float z, float progress) {
-        if (y < 1.6f) return 1f - WaterShape.smooth((progress - 0.82f) / 0.15f); // la flaque
+        if (y < 1.6f) return 1f - WaterShape.smooth((progress - 0.50f) / 0.12f); // la flaque
         float best = 1f;
         for (int part = 0; part < 6; part++) {
             float[] box = PartShape.box(part, false);
-            boolean inside = Math.abs(x - box[0]) < box[3] + 1.2f && Math.abs(y - box[1]) < box[4] + 1.2f
-                    && Math.abs(z - box[2]) < box[5] + 1.2f;
+            boolean inside = Math.abs(x - box[0]) < box[3] + 2f && Math.abs(y - box[1]) < box[4] + 2f
+                    && Math.abs(z - box[2]) < box[5] + 2f;
             if (inside) best = Math.min(best, 1f - reformSkin(part, y, progress));
         }
         return best;

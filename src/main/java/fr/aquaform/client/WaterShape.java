@@ -48,61 +48,44 @@ public final class WaterShape implements Volume {
         bounds();
     }
 
-    /** progress va de 0 (flaque) à 1 (humain) : le corps s'assemble jambes, torse, bras puis tête. */
+    /** progress va de 0 (flaque) à 1 (humain) : une silhouette grossière se dresse, puis la peau revient. */
     public void reform(float progress, float t) {
         begin(t);
-        for (float[] at : placed) java.util.Arrays.fill(at, 0f);
-        for (int i = 0; i < 6; i++) assemble(i, progress);
-        pool(1f - smooth((progress - 0.05f) / 0.80f), 0, 0);
-        blend = 1.8f;
-        wobble = 0.45f;
-        ripple = 0.3f * (1f - smooth(progress / 0.3f));
-        drips(progress, 60f, 0.30f, 0.75f, 10);
+        float rise = smooth(progress / 0.40f);
+        for (int i = 0; i < CRUDE.length; i++) {
+            float[] c = CRUDE[i];
+            int part = (int) c[0];
+            // le membre disparaît une fois sa peau revenue
+            if (progress >= WaterStyle.SKIN_START[part] + WaterStyle.SKIN_LENGTH[part] * 1.1f) continue;
+            float jitter = sin(time * 0.9f + i * 2.7f), other = cos(time * 0.7f + i * 1.9f);
+            float grow = lerp(0.55f, 1f, rise) * (1f + 0.12f * jitter);
+            add(true, c[1] * lerp(0.4f, 1f, rise) + 0.6f * other, 1f + (c[2] - 1f) * rise, 0.6f * jitter,
+                    c[3] * grow, c[4] * grow, c[5] * grow, 0);
+        }
+        pool(1f - smooth(progress / 0.50f), 0, 0);
+        blend = 1.7f;
+        wobble = 0.95f;
+        ripple = 0f;
         bounds();
     }
 
-    private static final float[] RISE_START = {0.78f, 0.30f, 0.56f, 0.58f, 0.02f, 0.05f};
-    private static final float[] RISE_LENGTH = {0.10f, 0.20f, 0.17f, 0.17f, 0.22f, 0.22f};
-
-    /** Un membre qui pousse : les jambes depuis la flaque, le torse sur les hanches, bras et tête depuis le torse. */
-    private void assemble(int i, float progress) {
-        float r = smooth((progress - RISE_START[i]) / RISE_LENGTH[i]);
-        float done = WaterStyle.SKIN_START[i] + WaterStyle.SKIN_LENGTH[i] * 1.1f;
-        if (r <= 0.02f || progress >= done) return;
-        float[] h = PARTS[i];
-        float x = h[0], y, z = 0f, hx, hy, hz;
-        if (i >= 4) {                       // jambes
-            hy = 6f * r + 0.6f;
-            y = 6f * r;
-            hx = lerp(3.0f, 1.95f, r);
-            hz = lerp(3.0f, 2.1f, r);
-        } else if (i == 1) {                // torse
-            hy = 6f * r + 0.8f;
-            y = 11.6f + 6.2f * r;
-            hx = lerp(3.0f, 3.9f, r);
-            hz = 2.2f;
-        } else if (i >= 2) {                // bras, depuis les épaules
-            hy = 1.4f + 4.6f * r;
-            y = 24f - hy;
-            x = h[0] * lerp(0.55f, 1f, r);
-            hx = hz = 1.9f;
-        } else {                            // tête
-            y = lerp(23.5f, 28f, r);
-            hx = hy = hz = lerp(1.6f, 3.9f, r);
-        }
-        add(false, x, y, z, hx, hy, hz, Math.min(hx, Math.min(hy, hz)) * 0.9f);
-        float[] at = placed[i];
-        at[0] = x; at[1] = y; at[2] = z; at[3] = hx; at[4] = hy; at[5] = hz;
-    }
+    /** Silhouette approximative : membre, x, y, puis demi-tailles. Volontairement de travers. */
+    private static final float[][] CRUDE = {
+            {4, -2.6f, 2.8f, 2.7f, 3.6f, 2.8f}, {4, -1.9f, 8.6f, 2.1f, 4.0f, 2.2f},
+            {5, 2.9f, 2.4f, 2.5f, 3.3f, 2.6f}, {5, 2.0f, 8.2f, 2.3f, 4.3f, 2.3f},
+            {1, 0.4f, 13.8f, 3.6f, 3.8f, 2.7f}, {1, -0.5f, 19.5f, 4.6f, 4.6f, 3.0f},
+            {2, -5.4f, 20.5f, 2.4f, 3.4f, 2.3f}, {2, -6.8f, 15.2f, 1.8f, 3.8f, 1.9f},
+            {3, 5.7f, 20.0f, 2.3f, 3.6f, 2.2f}, {3, 6.4f, 14.0f, 2.1f, 3.3f, 2.0f},
+            {0, 0.3f, 27.6f, 4.2f, 4.6f, 3.9f}, {0, -1.4f, 30.0f, 2.6f, 2.4f, 2.6f}};
 
     /** Jambes éclatées : une flaque sous le buste, d'où elles remontent petit à petit. */
     public void collapse(float age, float t) {
         begin(t);
-        float amount = smooth(age / 5f) * (1f - smooth((age - 50f) / 36f));
+        float amount = smooth(age / 4f) * (1f - smooth((age - 24f) / 18f));
         pool(0.8f * amount, 0, 0);
-        float boom = (1f - smooth(age / 12f));
+        float boom = (1f - smooth(age / 8f));
         if (boom > 0.05f) add(true, 0, 4f, 0, 8f * boom, 6f * boom, 7f * boom, 0);
-        float rise = smooth((age - 36f) / 36f);
+        float rise = smooth((age - 16f) / 18f);
         if (rise > 0.02f) {
             float top = 12f * rise;
             for (int side = -1; side <= 1; side += 2) {

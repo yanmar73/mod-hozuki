@@ -14,6 +14,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForgeMod;
 import net.minecraft.world.entity.EntityDimensions;
@@ -24,6 +25,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.entity.EntityEvent;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -89,25 +91,41 @@ public final class ServerLogic {
         Entity direct = source.getDirectEntity();
 
         if (direct instanceof Projectile projectile) {
-            Vec3 from = body(player, projectile.position().subtract(player.position()));
-            Vec3 way = projectile.getDeltaMovement().yRot(player.yBodyRot * Mth.DEG_TO_RAD);
-            float[] at = HitZone.projectile((float) from.x, (float) from.y, (float) from.z,
-                    (float) way.x, (float) way.y, (float) way.z);
-            splash(player, false, at[0], at[1], at[2], power);
+            hitByProjectile(player, projectile, power);
         } else if (source.is(DamageTypeTags.IS_EXPLOSION)) {
             splash(player, false, 0, 18, 2, 1f);
             splash(player, false, -6, 18, 0, power);
             splash(player, false, 6, 18, 0, power);
             splash(player, false, 0, 6, 0, power);
         } else if (direct instanceof LivingEntity) {
-            // corps à corps : surtout le torse, et le bras tourné vers l'attaquant
-            Vec3 from = body(player, direct.position().subtract(player.position()));
-            float arm = from.x > 2 ? 6 : from.x < -2 ? -6 : player.getRandom().nextBoolean() ? 6 : -6;
-            float front = from.z < 0 ? -2 : 2;
-            splash(player, false, arm * 0.2f, 17 + player.getRandom().nextFloat() * 4, front, power);
-            splash(player, false, arm, 15 + player.getRandom().nextFloat() * 6, 0, power * 0.6f);
+            hitByMelee(player, direct, power);
         } else if (source.is(DamageTypes.CACTUS) || source.is(DamageTypes.SWEET_BERRY_BUSH)) {
             splash(player, false, 0, 6, 2, 0.1f);
+        }
+    }
+
+    private static void hitByProjectile(ServerPlayer player, Projectile projectile, float power) {
+        Vec3 from = body(player, projectile.position().subtract(player.position()));
+        Vec3 way = projectile.getDeltaMovement().yRot(player.yBodyRot * Mth.DEG_TO_RAD);
+        float[] at = HitZone.projectile((float) from.x, (float) from.y, (float) from.z,
+                (float) way.x, (float) way.y, (float) way.z);
+        splash(player, false, at[0], at[1], at[2], power);
+    }
+
+    /** Corps à corps : surtout le torse, et le bras tourné vers l'attaquant. */
+    private static void hitByMelee(ServerPlayer player, Entity attacker, float power) {
+        Vec3 from = body(player, attacker.position().subtract(player.position()));
+        float arm = from.x > 2 ? 6 : from.x < -2 ? -6 : player.getRandom().nextBoolean() ? 6 : -6;
+        float front = from.z < 0 ? -2 : 2;
+        splash(player, false, arm * 0.2f, 17 + player.getRandom().nextFloat() * 4, front, power);
+        splash(player, false, arm, 15 + player.getRandom().nextFloat() * 6, 0, power * 0.6f);
+    }
+
+    /** En créatif il n'y a pas de dégâts : l'impact d'un projectile est montré quand même. */
+    static void projectileImpact(ProjectileImpactEvent event) {
+        if (event.getRayTraceResult() instanceof EntityHitResult hit && hit.getEntity() instanceof ServerPlayer player
+                && player.isCreative() && player.getData(AquaForm.STATE).isSemi()) {
+            hitByProjectile(player, event.getProjectile(), 0.6f);
         }
     }
 
@@ -212,7 +230,12 @@ public final class ServerLogic {
     }
 
     static void attack(AttackEntityEvent event) {
-        if (!event.getEntity().getData(AquaForm.STATE).isHuman()) event.setCanceled(true);
+        if (!event.getEntity().getData(AquaForm.STATE).isHuman()) {
+            event.setCanceled(true);
+        } else if (event.getTarget() instanceof ServerPlayer target && target.isCreative()
+                && target.getData(AquaForm.STATE).isSemi()) {
+            hitByMelee(target, event.getEntity(), 0.6f);
+        }
     }
 
     static void startTracking(PlayerEvent.StartTracking event) {

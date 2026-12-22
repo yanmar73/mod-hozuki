@@ -27,7 +27,7 @@ public final class SemiEffects {
     }
 
     public static float duration(LiquidState.Hit hit) {
-        if (burst(hit)) return 44f;
+        if (burst(hit)) return 30f;
         return hit.landing() ? 20f + 24f * hit.power() : 22f + 14f * hit.power();
     }
 
@@ -129,7 +129,7 @@ public final class SemiEffects {
                 float reach = 1.8f + age * (0.85f - 0.14f * bead) + (i % 3) * 0.4f;
                 float a = (float) Math.cos(angle) * reach, b = (float) Math.sin(angle) * reach;
                 float lift = out * (0.9f + age * (0.55f - 0.12f * bead) - bead * 0.3f);
-                float size = (1.05f - 0.22f * bead) * (0.8f + 0.4f * hit.power()) * WaterShape.smooth(fade * 1.6f);
+                float size = (1.35f - 0.26f * bead) * (0.8f + 0.4f * hit.power()) * WaterShape.smooth(fade * 1.6f);
                 if (size < 0.3f) continue;
                 if (side) shape.drop(hit.x() + lift, hit.y() + b, hit.z() + a, size, size, size);
                 else shape.drop(hit.x() + a, hit.y() + b, hit.z() + lift, size, size, size);
@@ -153,7 +153,7 @@ public final class SemiEffects {
         x = WaterShape.lerp(x, hit.x(), back);
         y = WaterShape.lerp(y, hit.y(), back);
         z = WaterShape.lerp(z, hit.z(), back);
-        float size = (0.55f + 0.75f * other) * (0.85f + 0.4f * hit.power())
+        float size = (0.75f + 0.9f * other) * (0.85f + 0.4f * hit.power())
                 * (1f - WaterShape.smooth((age - total * 0.55f) / (total * 0.4f)));
         if (size < 0.3f) return;
         if (y < 0.6f) shape.drop(x, 0.4f, z, size * 1.5f, size * 0.5f, size * 1.5f);   // goutte écrasée au sol

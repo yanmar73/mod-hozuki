@@ -6,7 +6,7 @@ import java.util.List;
 /** État de la transformation d'un joueur, avancé d'un cran par tick des deux côtés. */
 public final class LiquidState {
     public static final int LIQUEFY_TICKS = 30;
-    public static final int REFORM_TICKS = 60;
+    public static final int REFORM_TICKS = 18;
 
     public enum Phase { HUMAN, LIQUEFYING, LIQUID, REFORMING }
 
@@ -17,9 +17,9 @@ public final class LiquidState {
 
     /** Au-delà de cette chute, les jambes éclatent en flaque. */
     public static final float BURST_POWER = 2f;
-    public static final int COLLAPSE_TICKS = 90;
+    public static final int COLLAPSE_TICKS = 44;
     /** Âge de l'effondrement à partir duquel on peut de nouveau marcher normalement. */
-    public static final int LEGS_BACK = 64;
+    public static final int LEGS_BACK = 30;
 
     private int collapse = -1;
     private Phase phase = Phase.HUMAN;
@@ -67,7 +67,7 @@ public final class LiquidState {
 
     /** Descente du buste (en pixels de modèle) quand les jambes ont éclaté. */
     public static float sink(float age) {
-        return 10f * smooth(age / 4f) * (1f - smooth((age - 36f) / 36f));
+        return 10f * smooth(age / 3f) * (1f - smooth((age - 16f) / 18f));
     }
 
     /** Hauteur du corps en blocs : la vue et la boîte de collision la suivent. */
@@ -76,12 +76,7 @@ public final class LiquidState {
             case HUMAN -> collapsing() ? 1.8f - sink(collapse) * 0.9375f / 16f : 1.8f;
             case LIQUEFYING -> 1.8f - 1.45f * smooth((ticks / (float) LIQUEFY_TICKS - 0.1f) / 0.75f);
             case LIQUID -> 0.35f;
-            case REFORMING -> {
-                float p = ticks / (float) REFORM_TICKS;
-                // jambes, puis torse, puis tête
-                yield 0.35f + 0.45f * smooth((p - 0.04f) / 0.22f) + 0.55f * smooth((p - 0.30f) / 0.22f)
-                        + 0.45f * smooth((p - 0.78f) / 0.12f);
-            }
+            case REFORMING -> 0.35f + 1.45f * smooth(ticks / (float) REFORM_TICKS / 0.5f);
         };
     }
 

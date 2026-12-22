@@ -29,6 +29,7 @@ public final class AquaForm {
         NeoForge.EVENT_BUS.addListener(ServerLogic::flyableFall);
         NeoForge.EVENT_BUS.addListener(ServerLogic::incomingDamage);
         NeoForge.EVENT_BUS.addListener(ServerLogic::damaged);
+        NeoForge.EVENT_BUS.addListener(ServerLogic::projectileImpact);
         NeoForge.EVENT_BUS.addListener(ServerLogic::changedDimension);
         NeoForge.EVENT_BUS.addListener(ServerLogic::attack);
         NeoForge.EVENT_BUS.addListener(ServerLogic::startTracking);
