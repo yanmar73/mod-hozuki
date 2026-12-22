@@ -7,6 +7,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForgeMod;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -15,7 +24,10 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.entity.EntityEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerFlyableFallEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
@@ -49,6 +61,87 @@ public final class ServerLogic {
         sync(player);
     }
 
+    static void toggleSemi(ServerPlayer player) {
+        if (!player.isAlive() || player.isSpectator()) return;
+        LiquidState state = player.getData(AquaForm.STATE);
+        state.setSemi(!state.semi());
+        player.displayClientMessage(Component.translatable(state.semi() ? "aquaform.semi_on" : "aquaform.semi_off"), true);
+        play(player, state.semi() ? SoundEvents.BUCKET_EMPTY : SoundEvents.BUCKET_FILL, 1.5f);
+        applyModifiers(player);
+        sync(player);
+    }
+
+    /** Sous forme semi-liquide, l'eau absorbe 30 % des dégâts. */
+    static void incomingDamage(LivingIncomingDamageEvent event) {
+        if (event.getEntity() instanceof Player player && player.getData(AquaForm.STATE).isSemi()
+                && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            event.setAmount(event.getAmount() * 0.7f);
+        }
+    }
+
+    /** Liquéfie la zone touchée, seulement quand des dégâts ont vraiment été reçus. */
+    static void damaged(LivingDamageEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !player.getData(AquaForm.STATE).isSemi()) return;
+        if (event.getNewDamage() <= 0) return;
+        DamageSource source = event.getSource();
+        float power = Math.min(1f, event.getNewDamage() / 8f);
+        Entity direct = source.getDirectEntity();
+
+        if (direct instanceof Projectile projectile) {
+            Vec3 from = body(player, projectile.position().subtract(player.position()));
+            Vec3 way = projectile.getDeltaMovement().yRot(player.yBodyRot * Mth.DEG_TO_RAD);
+            float[] at = HitZone.projectile((float) from.x, (float) from.y, (float) from.z,
+                    (float) way.x, (float) way.y, (float) way.z);
+            splash(player, false, at[0], at[1], at[2], power);
+        } else if (source.is(DamageTypeTags.IS_EXPLOSION)) {
+            splash(player, false, 0, 18, 2, 1f);
+            splash(player, false, -6, 18, 0, power);
+            splash(player, false, 6, 18, 0, power);
+            splash(player, false, 0, 6, 0, power);
+        } else if (direct instanceof LivingEntity) {
+            // corps à corps : surtout le torse, et le bras tourné vers l'attaquant
+            Vec3 from = body(player, direct.position().subtract(player.position()));
+            float arm = from.x > 2 ? 6 : from.x < -2 ? -6 : player.getRandom().nextBoolean() ? 6 : -6;
+            float front = from.z < 0 ? -2 : 2;
+            splash(player, false, arm * 0.2f, 17 + player.getRandom().nextFloat() * 4, front, power);
+            splash(player, false, arm, 15 + player.getRandom().nextFloat() * 6, 0, power * 0.6f);
+        } else if (source.is(DamageTypes.CACTUS) || source.is(DamageTypes.SWEET_BERRY_BUSH)) {
+            splash(player, false, 0, 6, 2, 0.1f);
+        }
+    }
+
+    /** Décalage monde converti dans le repère du corps, en pixels de modèle. */
+    private static Vec3 body(Player player, Vec3 offset) {
+        Vec3 local = offset.yRot(player.yBodyRot * Mth.DEG_TO_RAD);
+        double pixel = 0.9375 / 16;
+        return new Vec3(local.x / pixel, local.y / player.getBbHeight() * 32, local.z / pixel);
+    }
+
+    /** Atterrissage d'un joueur semi-liquide : plantes des pieds, puis jambes au-delà de 5 blocs. */
+    private static void land(Player player, float distance) {
+        if (!(player instanceof ServerPlayer serverPlayer) || distance < 1.5f) return;
+        if (!player.getData(AquaForm.STATE).isSemi()) return;
+        float power = distance <= 5f ? 0f : Math.min(1f, 0.05f + (distance - 5f) / 18f);
+        splash(serverPlayer, true, 0, 0, 0, power);
+    }
+
+    static void flyableFall(PlayerFlyableFallEvent event) {
+        land(event.getEntity(), event.getDistance()); // mode créatif
+    }
+
+    private static void splash(ServerPlayer player, boolean landing, float x, float y, float z, float power) {
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
+                new Network.Splash(player.getId(), landing, x, y, z, power));
+        play(player, power > 0.4f ? SoundEvents.PLAYER_SPLASH_HIGH_SPEED : SoundEvents.PLAYER_SPLASH, 1.3f - 0.4f * power);
+    }
+
+    static void changedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            applyModifiers(player);
+            sync(player);
+        }
+    }
+
     static void playerTick(PlayerTickEvent.Post event) {
         Player player = event.getEntity();
         LiquidState state = player.getData(AquaForm.STATE);
@@ -77,6 +170,8 @@ public final class ServerLogic {
         set(player, Attributes.MOVEMENT_SPEED, human ? 0 : puddle ? -0.2 : -1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
         set(player, Attributes.JUMP_STRENGTH, human ? 0 : -1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
         set(player, Attributes.STEP_HEIGHT, puddle ? 0.45 : 0, AttributeModifier.Operation.ADD_VALUE);
+        boolean semi = player.getData(AquaForm.STATE).isSemi();
+        set(player, NeoForgeMod.SWIM_SPEED, semi ? 0.8 : 0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
     }
 
     private static void set(Player player, Holder<Attribute> attribute, double amount, AttributeModifier.Operation operation) {
@@ -94,9 +189,9 @@ public final class ServerLogic {
     }
 
     static void fall(LivingFallEvent event) {
-        if (event.getEntity() instanceof Player player && !player.getData(AquaForm.STATE).isHuman()) {
-            event.setCanceled(true);
-        }
+        if (!(event.getEntity() instanceof Player player)) return;
+        if (!player.getData(AquaForm.STATE).isHuman()) event.setCanceled(true);
+        else land(player, event.getDistance());
     }
 
     static void attack(AttackEntityEvent event) {

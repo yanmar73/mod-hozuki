@@ -4,8 +4,8 @@ package fr.aquaform.client;
  * La forme de l'eau à un instant donné : des volumes mous qui fusionnent entre eux.
  * {@link #distance} est négative à l'intérieur. Unités : pixels de modèle, sol en y = 0.
  */
-public final class WaterShape {
-    private static final int MAX = 96;
+public final class WaterShape implements Volume {
+    private static final int MAX = 192;
     private final float[][] p = new float[MAX][7];   // centre, demi-tailles, arrondi
     private final boolean[] ellipsoid = new boolean[MAX];
     private final float[] own = new float[MAX];       // largeur de fusion propre, 0 = globale
@@ -88,6 +88,33 @@ public final class WaterShape {
         ripple = 0.3f * (1f - push);
         wobble = 0.2f + 0.15f * push;
         bounds();
+    }
+
+    @Override
+    public float[] min() { return min; }
+    @Override
+    public float[] max() { return max; }
+
+    /** Commence un nuage de gouttes libres (éclaboussures), à remplir avec {@link #drop}. */
+    void splashes(float t) {
+        begin(t);
+        blend = 0.9f;
+        wobble = 0.15f;
+        ripple = 0f;
+    }
+
+    void drop(float x, float y, float z, float rx, float ry, float rz) {
+        add(true, x, y, z, rx, ry, rz, 0);
+    }
+
+    /** Termine le nuage. @return faux s'il est vide. */
+    boolean finishSplashes() {
+        if (count == 0) return false;
+        bounds();
+        float low = 1000f;
+        for (int i = 0; i < count; i++) low = Math.min(low, p[i][1] - p[i][4]);
+        min[1] = Math.max(-0.8f, low - 1.8f);
+        return true;
     }
 
     private void begin(float t) {
@@ -221,7 +248,7 @@ public final class WaterShape {
     }
 
     /** Ne garde pour les calculs suivants que les volumes à moins de {@code reach} du point. */
-    void focus(float x, float y, float z, float reach) {
+    public void focus(float x, float y, float z, float reach) {
         activeCount = 0;
         for (int i = 0; i < count; i++) {
             float[] q = p[i];
@@ -230,7 +257,7 @@ public final class WaterShape {
         }
     }
 
-    void unfocus() {
+    public void unfocus() {
         for (int i = 0; i < count; i++) active[i] = i;
         activeCount = count;
     }

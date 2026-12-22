@@ -1,5 +1,8 @@
 {
   "key.categories.aquaform": "Liquid Form",
   "key.aquaform.toggle": "Liquefy / reform",
-  "aquaform.no_room": "Not enough room to reform here."
+  "aquaform.no_room": "Not enough room to reform here.",
+  "key.aquaform.semi": "Semi-liquefaction",
+  "aquaform.semi_on": "Semi-liquid body",
+  "aquaform.semi_off": "Solid body"
 }

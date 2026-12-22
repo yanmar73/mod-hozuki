@@ -2,7 +2,7 @@ package fr.aquaform.client;
 
 import java.util.Arrays;
 
-/** Transforme une {@link WaterShape} en surface lisse (méthode « surface nets »). */
+/** Transforme un {@link Volume} en surface lisse (méthode « surface nets »). */
 public final class WaterMesh {
     /** Taille d'une maille en pixels de modèle. Plus petit = plus fin mais plus coûteux. */
     public static final float CELL = 0.85f;
@@ -15,7 +15,7 @@ public final class WaterMesh {
     private float[] field = new float[0];
     private int[] cellVertex = new int[0];
 
-    public void build(WaterShape shape) {
+    public void build(Volume shape) {
         int nx = size(shape, 0), ny = size(shape, 1), nz = size(shape, 2);
         int total = nx * ny * nz;
         if (field.length < total) {
@@ -27,7 +27,7 @@ public final class WaterMesh {
         // par blocs : ceux qui sont loin de la surface ne sont pas calculés point par point
         for (int bz = 0; bz < nz; bz += BLOCK) for (int by = 0; by < ny; by += BLOCK) for (int bx = 0; bx < nx; bx += BLOCK) {
             float mid = (BLOCK - 1) * 0.5f * CELL;
-            float cx = shape.min[0] + bx * CELL + mid, cy = shape.min[1] + by * CELL + mid, cz = shape.min[2] + bz * CELL + mid;
+            float cx = shape.min()[0] + bx * CELL + mid, cy = shape.min()[1] + by * CELL + mid, cz = shape.min()[2] + bz * CELL + mid;
             shape.unfocus();
             float centre = shape.distance(cx, cy, cz);
             boolean far = Math.abs(centre) > BLOCK * CELL * 1.6f + 1.2f;
@@ -35,7 +35,7 @@ public final class WaterMesh {
             for (int z = bz; z < Math.min(nz, bz + BLOCK); z++) for (int y = by; y < Math.min(ny, by + BLOCK); y++) {
                 for (int x = bx; x < Math.min(nx, bx + BLOCK); x++) {
                     field[x + nx * (y + ny * z)] = far ? centre
-                            : shape.distance(shape.min[0] + x * CELL, shape.min[1] + y * CELL, shape.min[2] + z * CELL);
+                            : shape.distance(shape.min()[0] + x * CELL, shape.min()[1] + y * CELL, shape.min()[2] + z * CELL);
                 }
             }
         }
@@ -61,9 +61,9 @@ public final class WaterMesh {
                 }
             }
             if (crossings == 0) continue;
-            float px = shape.min[0] + (x + sum[0] / crossings) * CELL;
-            float py = shape.min[1] + (y + sum[1] / crossings) * CELL;
-            float pz = shape.min[2] + (z + sum[2] / crossings) * CELL;
+            float px = shape.min()[0] + (x + sum[0] / crossings) * CELL;
+            float py = shape.min()[1] + (y + sum[1] / crossings) * CELL;
+            float pz = shape.min()[2] + (z + sum[2] / crossings) * CELL;
             cellVertex[base] = vertex(shape, px, Math.max(py, 0.05f), pz);
         }
 
@@ -90,15 +90,15 @@ public final class WaterMesh {
         }
     }
 
-    private static int size(WaterShape s, int axis) {
-        return Math.max(2, (int) Math.ceil((s.max[axis] - s.min[axis]) / CELL) + 1);
+    private static int size(Volume s, int axis) {
+        return Math.max(2, (int) Math.ceil((s.max()[axis] - s.min()[axis]) / CELL) + 1);
     }
 
     private static int offset(int corner, int[] step) {
         return (corner & 1) * step[0] + (corner >> 1 & 1) * step[1] + (corner >> 2 & 1) * step[2];
     }
 
-    private int vertex(WaterShape shape, float x, float y, float z) {
+    private int vertex(Volume shape, float x, float y, float z) {
         if (vertices * 3 + 3 > position.length) {
             position = Arrays.copyOf(position, position.length * 2);
             normal = Arrays.copyOf(normal, normal.length * 2);

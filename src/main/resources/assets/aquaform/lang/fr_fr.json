@@ -1,5 +1,8 @@
 {
   "key.categories.aquaform": "Forme Liquide",
   "key.aquaform.toggle": "Se liquéfier / reprendre forme",
-  "aquaform.no_room": "Pas assez de place pour reprendre forme ici."
+  "aquaform.no_room": "Pas assez de place pour reprendre forme ici.",
+  "key.aquaform.semi": "Semi-liquéfaction",
+  "aquaform.semi_on": "Corps semi-liquide",
+  "aquaform.semi_off": "Corps normal"
 }

@@ -2,6 +2,12 @@
 
 Touche **R** (modifiable dans les contrôles) : se liquéfier, puis reprendre forme.
 
+Touche **G** : activer ou couper la semi-liquéfaction. Le corps reste humain, mais :
+- un coup ou un projectile liquéfie la zone touchée, qui se reconstitue (30 % de dégâts en moins) ;
+- une chute liquéfie la plante des pieds, ou les jambes au-delà de 5 blocs ;
+- dans l'eau, les parties immergées se liquéfient et on nage 80 % plus vite.
+Passez en troisième personne (F5) pour voir les effets sur votre personnage.
+
 ## Compiler
 Il faut Java 21 et une connexion internet. Le projet ne contient pas le « Gradle wrapper » :
 1. Téléchargez le gabarit officiel `MDK-1.21.1-ModDevGradle` (GitHub, compte NeoForgeMDKs).

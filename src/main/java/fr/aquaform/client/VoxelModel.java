@@ -14,6 +14,7 @@ public final class VoxelModel {
 
     public static final class Voxel {
         public final float x, y, z;                 // position du centre, forme humaine
+        public int part;                            // tête, torse, bras D, bras G, jambe D, jambe G
         public final int[] u = new int[6], v = new int[6];       // pixel de skin par face
         public final int[] ou = new int[6], ov = new int[6];     // couche externe (veste, chapeau...)
         public final boolean[] outer = new boolean[6];           // face située à la surface du membre
@@ -31,15 +32,15 @@ public final class VoxelModel {
 
     private VoxelModel(boolean slimArms) {
         int arm = slimArms ? 3 : 4;
-        box(-4, 24, -4, 8, 8, 8, 0, 0, 32, 0);            // tête
-        box(-4, 12, -2, 8, 12, 4, 16, 16, 16, 32);        // torse
-        box(-4 - arm, 12, -2, arm, 12, 4, 40, 16, 40, 32); // bras droit
-        box(4, 12, -2, arm, 12, 4, 32, 48, 48, 48);       // bras gauche
-        box(-4, 0, -2, 4, 12, 4, 0, 16, 0, 32);           // jambe droite
-        box(0, 0, -2, 4, 12, 4, 16, 48, 0, 48);           // jambe gauche
+        box(0, -4, 24, -4, 8, 8, 8, 0, 0, 32, 0);            // tête
+        box(1, -4, 12, -2, 8, 12, 4, 16, 16, 16, 32);        // torse
+        box(2, -4 - arm, 12, -2, arm, 12, 4, 40, 16, 40, 32); // bras droit
+        box(3, 4, 12, -2, arm, 12, 4, 32, 48, 48, 48);       // bras gauche
+        box(4, -4, 0, -2, 4, 12, 4, 0, 16, 0, 32);           // jambe droite
+        box(5, 0, 0, -2, 4, 12, 4, 16, 48, 0, 48);           // jambe gauche
     }
 
-    private void box(int x0, int y0, int z0, int w, int h, int d, int tu, int tv, int hu, int hv) {
+    private void box(int part, int x0, int y0, int z0, int w, int h, int d, int tu, int tv, int hu, int hv) {
         for (int ix = 0; ix < w; ix++) for (int iy = 0; iy < h; iy++) for (int iz = 0; iz < d; iz++) {
             boolean[] out = {iy == 0, iy == h - 1, iz == 0, iz == d - 1, ix == 0, ix == w - 1};
             if (!(out[0] || out[1] || out[2] || out[3] || out[4] || out[5])) continue;
@@ -64,6 +65,7 @@ public final class VoxelModel {
                 vx.ou[f] = hu + uv[s][0];
                 vx.ov[f] = hv + uv[s][1];
             }
+            vx.part = part;
             voxels.add(vx);
         }
     }
