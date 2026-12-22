@@ -1,0 +1,21 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="aquaform"
+version="1.0.0"
+displayName="Forme Liquide"
+description="Liquéfiez-vous en une flaque d'eau, puis reprenez forme humaine."
+
+[[dependencies.aquaform]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,)"
+side="BOTH"
+
+[[dependencies.aquaform]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.22)"
+side="BOTH"
